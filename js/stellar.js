@@ -138,8 +138,7 @@
 
 	Plugin.prototype = {
 		init: function() {
-			this.options.name = pluginName + '_' + Math.floor(Math.random() * 1e9);
-
+			this.options.name = pluginName + '_' + (window.crypto.getRandomValues(new Uint32Array(1))[0] % 1000000000);
 			this._defineElements();
 			this._defineGetters();
 			this._defineSetters();

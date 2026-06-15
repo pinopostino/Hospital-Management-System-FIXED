@@ -1,6 +1,7 @@
 <?php
 // session_start();
-$con=mysqli_connect("localhost","root","","myhmsdb");
+require_once __DIR__ . '/db_config.php';
+$con=hms_db_connect('ops');
 // if(isset($_POST['submit'])){
 //  $username=$_POST['username'];
 //  $password=$_POST['password'];
@@ -19,8 +20,13 @@ if(isset($_POST['update_data']))
 {
  $contact=$_POST['contact'];
  $status=$_POST['status'];
- $query="update appointmenttb set payment='$status' where contact='$contact';";
- $result=mysqli_query($con,$query);
+ 
+ // FIX RIGA 23: Prepared Statement per blindare l'update
+ $stmt = mysqli_prepare($con, "UPDATE appointmenttb SET payment=? WHERE contact=?");
+ mysqli_stmt_bind_param($stmt, "ss", $status, $contact);
+ $result = mysqli_stmt_execute($stmt);
+ mysqli_stmt_close($stmt);
+
  if($result)
   header("Location:updated.php");
 }
@@ -45,7 +51,8 @@ function display_specs() {
   $result=mysqli_query($con,$query);
   while($row=mysqli_fetch_array($result))
   {
-    $spec=$row['spec'];
+    // FIX RIGA 49: Sanificazione contro XSS
+    $spec = htmlspecialchars($row['spec'], ENT_QUOTES, 'UTF-8');
     echo '<option data-value="'.$spec.'">'.$spec.'</option>';
   }
 }
@@ -57,9 +64,11 @@ function display_docs()
  $result = mysqli_query($con,$query);
  while( $row = mysqli_fetch_array($result) )
  {
-  $username = $row['username'];
-  $price = $row['docFees'];
-  $spec = $row['spec'];
+  // FIX RIGA 63: Sanificazione multipla contro XSS
+  $username = htmlspecialchars($row['username'], ENT_QUOTES, 'UTF-8');
+  $price = htmlspecialchars($row['docFees'], ENT_QUOTES, 'UTF-8');
+  $spec = htmlspecialchars($row['spec'], ENT_QUOTES, 'UTF-8');
+  
   echo '<option value="' .$username. '" data-value="'.$price.'" data-spec="'.$spec.'">'.$username.'</option>';
  }
 }
@@ -80,8 +89,13 @@ function display_docs()
 if(isset($_POST['doc_sub']))
 {
  $username=$_POST['username'];
- $query="insert into doctb(username)values('$username')";
- $result=mysqli_query($con,$query);
+ 
+ // FIX RIGA 84: Prepared Statement per blindare l'insert
+ $stmt = mysqli_prepare($con, "INSERT INTO doctb(username) VALUES(?)");
+ mysqli_stmt_bind_param($stmt, "s", $username);
+ $result = mysqli_stmt_execute($stmt);
+ mysqli_stmt_close($stmt);
+ 
  if($result)
   header("Location:adddoc.php");
 }

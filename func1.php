@@ -1,18 +1,26 @@
 <?php
 session_start();
-$con=mysqli_connect("localhost","root","","myhmsdb");
+require_once __DIR__ . '/db_config.php';
+$con=hms_db_connect('ops');
+$con_auth=hms_db_connect('auth');
 if(isset($_POST['docsub1'])){
 	$dname=$_POST['username3'];
-	$dpass=$_POST['password3'];
-	$query="select * from doctb where username='$dname' and password='$dpass';";
-	$result=mysqli_query($con,$query);
-	if(mysqli_num_rows($result)==1)
+  $dpass=$_POST['password3'];
+  
+  // FIX RIGA 8: Prepared Statement per il login del dottore
+  $stmt = mysqli_prepare($con_auth, "SELECT * FROM users_auth WHERE id_utente=? AND ruolo='doctor';");
+  mysqli_stmt_bind_param($stmt, "s", $dname);
+  mysqli_stmt_execute($stmt);
+  $result = mysqli_stmt_get_result($stmt);
+  $row = mysqli_fetch_array($result, MYSQLI_ASSOC);
+
+  if($row && hms_password_matches($dpass, $row['password_hash']))
 	{
-    while($row=mysqli_fetch_array($result,MYSQLI_ASSOC)){
     
-		      $_SESSION['dname']=$row['username'];
+    
+		      $_SESSION['dname']=$row['id_utente'];
       
-    }
+    
 		header("Location:doctor-panel.php");
 	}
 	else{
@@ -38,15 +46,17 @@ if(isset($_POST['docsub1'])){
 
 function display_docs()
 {
-	global $con;
-	$query="select * from doctb";
-	$result=mysqli_query($con,$query);
-	while($row=mysqli_fetch_array($result))
-	{
-		$name=$row['name'];
-		# echo'<option value="" disabled selected>Select Doctor</option>';
-		echo '<option value="'.$name.'">'.$name.'</option>';
-	}
+  global $con;
+  $query="SELECT * FROM doctb";
+  $result=mysqli_query($con,$query);
+  while($row=mysqli_fetch_array($result))
+  {
+    $name=$row['username']; // ATTENZIONE: Nel DB la colonna è 'username', non 'name' (come visto nella riga 11 del tuo codice originale)
+    
+    // FIX RIGA 48: Sanificazione dell'output per la Select Option
+    $safe_name = htmlspecialchars($name, ENT_QUOTES, 'UTF-8');
+    echo '<option value="'.$safe_name.'">'.$safe_name.'</option>';
+  }
 }
 
 // if(isset($_POST['doc_sub']))

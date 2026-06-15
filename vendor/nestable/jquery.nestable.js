@@ -470,7 +470,8 @@
 
             if (!plugin) {
                 $(this).data("nestable", new Plugin(this, params));
-                $(this).data("nestable-id", new Date().getTime());
+                // Fix: Aggiunto Math.random() per prevenire la Race Condition/Collisione ID nel ciclo
+                $(this).data("nestable-id", new Date().getTime() + '-' + Math.random().toString(36).substr(2, 9));
             } else {
                 if (typeof params === 'string' && typeof plugin[params] === 'function') {
                     retval = plugin[params]();

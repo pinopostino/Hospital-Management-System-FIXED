@@ -4293,7 +4293,19 @@ class TCPDF {
 		}
 		// include font file
 		if (!TCPDF_STATIC::empty_string($fontfile) AND (@TCPDF_STATIC::file_exists($fontfile))) {
-			include($fontfile);
+			$realFontFile = realpath($fontfile);
+			$fontBasePath = realpath(TCPDF_FONTS::_getfontpath());
+
+			if (
+				$realFontFile === false
+				OR $fontBasePath === false
+				OR strpos($realFontFile, rtrim($fontBasePath, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR) !== 0
+				OR pathinfo($realFontFile, PATHINFO_EXTENSION) !== 'php'
+			) {
+				$this->Error('Invalid font definition file: '.$family);
+			}
+
+			include($realFontFile);
 		} else {
 			$this->Error('Could not include font definition file: '.$family.'');
 		}
@@ -10939,6 +10951,10 @@ class TCPDF {
 		if ($owner_pass === null) {
 			$owner_pass = md5(TCPDF_STATIC::getRandomSeed());
 		}
+		if (!$this->encryptdata['pubkey'] AND TCPDF_STATIC::empty_string($user_pass)) {
+			$this->Error('User password cannot be empty when password-based encryption is enabled.');
+		}
+		
 		$this->encryptdata['user_password'] = $user_pass;
 		$this->encryptdata['owner_password'] = $owner_pass;
 		$this->encryptdata['mode'] = $mode;
@@ -16310,8 +16326,66 @@ class TCPDF {
 		$matches = array();
 		if (preg_match_all('/<cssarray>([^\<]*)<\/cssarray>/isU', $html, $matches) > 0) {
 			if (isset($matches[1][0])) {
-				$css = array_merge($css, json_decode($this->unhtmlentities($matches[1][0]), true));
+				$css_json = $this->unhtmlentities($matches[1][0]);
+		
+				// Accept only reasonable JSON payloads generated internally by TCPDF.
+				// This prevents malformed or injected JSON from being merged into CSS state.
+				if (is_string($css_json) && strlen($css_json) <= 1048576) {
+					$decoded_css = json_decode($css_json, true);
+		
+					if (
+						(json_last_error() === JSON_ERROR_NONE)
+						&& is_array($decoded_css)
+					) {
+						foreach ($decoded_css as $selector => $properties) {
+							// Validate selector.
+							if (!is_string($selector) || strlen($selector) > 512) {
+								continue;
+							}
+		
+							// Validate properties array.
+							if (!is_array($properties)) {
+								continue;
+							}
+		
+							$clean_properties = array();
+		
+							foreach ($properties as $property => $value) {
+								// Allow only string CSS property names.
+								if (!is_string($property) || strlen($property) > 128) {
+									continue;
+								}
+		
+								// Reject dangerous or malformed property names.
+								if (!preg_match('/^[a-zA-Z0-9\-\_]+$/', $property)) {
+									continue;
+								}
+		
+								// Allow only scalar CSS values.
+								if (is_array($value) || is_object($value)) {
+									continue;
+								}
+		
+								$value = (string) $value;
+		
+								// Limit value length and remove control characters.
+								if (strlen($value) > 2048) {
+									continue;
+								}
+		
+								$value = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', $value);
+		
+								$clean_properties[$property] = $value;
+							}
+		
+							if (!empty($clean_properties)) {
+								$css[$selector] = $clean_properties;
+							}
+						}
+					}
+				}
 			}
+		
 			$html = preg_replace('/<cssarray>(.*?)<\/cssarray>/isU', '', $html);
 		}
 		// extract external CSS files
@@ -16352,7 +16426,7 @@ class TCPDF {
 			}
 		}
 		// create a special tag to contain the CSS array (used for table content)
-		$csstagarray = '<cssarray>'.htmlentities(json_encode($css)).'</cssarray>';
+		$csstagarray = '<cssarray>'.htmlspecialchars(json_encode($css), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'</cssarray>';
 		// remove head and style blocks
 		$html = preg_replace('/<head([^\>]*)>(.*?)<\/head>/siU', '', $html);
 		$html = preg_replace('/<style([^\>]*)>([^\<]*)<\/style>/isU', '', $html);

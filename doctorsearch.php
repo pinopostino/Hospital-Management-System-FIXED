@@ -11,11 +11,16 @@
 include("newfunc.php");
 if(isset($_POST['doctor_search_submit']))
 {
-	$contact=$_POST['doctor_contact'];
-  $query = "select * from doctb where email= '$contact'";
-  $result = mysqli_query($con,$query);
-  $row=mysqli_fetch_array($result);
-  if($row['username']=="" & $row['password']=="" & $row['email']=="" & $row['docFees']==""){
+	$contact = $_POST['doctor_contact'];
+  
+  // FIX SQL INJECTION: Utilizzo dei Prepared Statements
+  $stmt = mysqli_prepare($con, "SELECT * FROM doctb WHERE email = ?");
+  mysqli_stmt_bind_param($stmt, "s", $contact);
+  mysqli_stmt_execute($stmt);
+  $result = mysqli_stmt_get_result($stmt);
+  $row = mysqli_fetch_array($result);
+
+  if(!$row || ($row['username']=="" & $row['email']=="" & $row['docFees']=="")){
     echo "<script> alert('No entries found!'); 
           window.location.href = 'admin-panel1.php#list-doc';</script>";
   }
@@ -27,7 +32,6 @@ if(isset($_POST['doctor_search_submit']))
   <thead>
     <tr>
       <th scope='col'>Username</th>
-      <th scope='col'>Password</th>
       <th scope='col'>Email</th>
       <th scope='col'>Consultancy Fees</th>
     </tr>
@@ -36,14 +40,13 @@ if(isset($_POST['doctor_search_submit']))
 
 	// while ($row=mysqli_fetch_array($result)){
 		    $username = $row['username'];
-        $password = $row['password'];
         $email = $row['email'];
         $docFees = $row['docFees'];
+        // L'anagrafica medico non contiene piu' password; filtriamo solo l'output.
         echo "<tr>
-          <td>$username</td>
-          <td>$password</td>
-          <td>$email</td>
-          <td>$docFees</td>
+          <td>" . htmlspecialchars($username, ENT_QUOTES, 'UTF-8') . "</td>
+          <td>" . htmlspecialchars($email, ENT_QUOTES, 'UTF-8') . "</td>
+          <td>" . htmlspecialchars($docFees, ENT_QUOTES, 'UTF-8') . "</td>
         </tr>";
 	// }
 	echo "</tbody></table><center><a href='admin-panel1.php' class='btn btn-light'>Back to dashboard</a></div></center></div></div></div>";

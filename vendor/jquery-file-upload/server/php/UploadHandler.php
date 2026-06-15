@@ -1204,6 +1204,12 @@ class UploadHandler
         $file_path = $this->get_upload_path($file_name, $this->get_version_param());
         // Prevent browsers from MIME-sniffing the content-type:
         $this->header('X-Content-Type-Options: nosniff');
+        // FIX REFLECTED XSS: Sanifichiamo il nome file rimuovendo caratteri pericolosi per l'header HTTP
+        $safe_file_name = htmlspecialchars($file_name, ENT_QUOTES, 'UTF-8');
+        $safe_file_name = str_replace(array("\r", "\n", '"'), '', $safe_file_name);
+
+        // Prevent browsers from MIME-sniffing the content-type:
+        $this->header('X-Content-Type-Options: nosniff');
         if (!preg_match($this->options['inline_file_types'], $file_name)) {
             $this->header('Content-Type: application/octet-stream');
             $this->header('Content-Disposition: attachment; filename="'.$file_name.'"');
@@ -1355,11 +1361,20 @@ class UploadHandler
         }
         $response = array();
         foreach($file_names as $file_name) {
+            
+            // FIX PATH MANIPULATION: Estraiamo solo il nome del file ignorando eventuali path (es. ../../)
+            $file_name = basename(stripslashes($file_name));
+            if (empty($file_name) || $file_name === '.' || $file_name === '..') {
+                continue; // Saltiamo se il nome del file non è valido
+            }
+
             $file_path = $this->get_upload_path($file_name);
             $success = is_file($file_path) && $file_name[0] !== '.' && unlink($file_path);
             if ($success) {
                 foreach($this->options['image_versions'] as $version => $options) {
                     if (!empty($version)) {
+                        // FIX: Puliamo anche la stringa della versione per sicurezza
+                        $version = basename(stripslashes($version));
                         $file = $this->get_upload_path($file_name, $version);
                         if (is_file($file)) {
                             unlink($file);

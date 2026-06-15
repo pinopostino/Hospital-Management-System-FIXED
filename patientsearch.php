@@ -10,11 +10,16 @@
 include("newfunc.php");
 if(isset($_POST['patient_search_submit']))
 {
-	$contact=$_POST['patient_contact'];
-	$query = "select * from patreg where contact= '$contact'";
-  $result = mysqli_query($con,$query);
-  $row=mysqli_fetch_array($result);
-  if($row['lname']=="" & $row['email']=="" & $row['contact']=="" & $row['password']==""){
+	$contact = $_POST['patient_contact'];
+  
+  // FIX RIGA 15: Prepared Statement per blindare la ricerca del paziente
+  $stmt = mysqli_prepare($con, "SELECT * FROM patreg WHERE contact = ?");
+  mysqli_stmt_bind_param($stmt, "s", $contact);
+  mysqli_stmt_execute($stmt);
+  $result = mysqli_stmt_get_result($stmt);
+  $row = mysqli_fetch_array($result);
+
+  if(!$row || ($row['lname']=="" & $row['email']=="" & $row['contact']=="")){
     echo "<script> alert('No entries found! Please enter valid details'); 
           window.location.href = 'admin-panel1.php#list-doc';</script>";
   }
@@ -29,7 +34,6 @@ if(isset($_POST['patient_search_submit']))
       <th scope='col'>Last Name</th>
       <th scope='col'>Email</th>
       <th scope='col'>Contact</th>
-      <th scope='col'>Password</th>
     </tr>
   </thead>
   <tbody>";
@@ -39,13 +43,11 @@ if(isset($_POST['patient_search_submit']))
         $lname = $row['lname'];
         $email = $row['email'];
         $contact = $row['contact'];
-        $password = $row['password'];
         echo "<tr>
-          <td>$fname</td>
-          <td>$lname</td>
-          <td>$email</td>
-          <td>$contact</td>
-          <td>$password</td>
+          <td>" . htmlspecialchars($fname, ENT_QUOTES, 'UTF-8') . "</td>
+          <td>" . htmlspecialchars($lname, ENT_QUOTES, 'UTF-8') . "</td>
+          <td>" . htmlspecialchars($email, ENT_QUOTES, 'UTF-8') . "</td>
+          <td>" . htmlspecialchars($contact, ENT_QUOTES, 'UTF-8') . "</td>
         </tr>";
     
 	echo "</tbody></table><center><a href='admin-panel1.php' class='btn btn-light'>Back to dashboard</a></div></center></div></div></div>";

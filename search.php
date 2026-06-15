@@ -1,11 +1,17 @@
 <?php
 session_start();
-$con=mysqli_connect("localhost","root","","myhmsdb");
+require_once __DIR__ . '/db_config.php';
+$con=hms_db_connect('ops');
 if(isset($_POST['search_submit'])){
   $contact=$_POST['contact'];
   $docname = $_SESSION['dname'];
- $query="select * from appointmenttb where contact='$contact' and doctor='$docname';";
- $result=mysqli_query($con,$query);
+  
+  // FIX RIGA 8: Prepared Statement per blindare la ricerca dell'appuntamento
+  $stmt = mysqli_prepare($con, "SELECT * FROM appointmenttb WHERE contact=? AND doctor=?");
+  mysqli_stmt_bind_param($stmt, "ss", $contact, $docname);
+  mysqli_stmt_execute($stmt);
+  $result = mysqli_stmt_get_result($stmt);
+
  echo '<!DOCTYPE html>
 <html lang="en">
   <head>
@@ -33,12 +39,14 @@ if(isset($_POST['search_submit'])){
   <tbody>
   ';
   while($row=mysqli_fetch_array($result)){
-    $fname=$row['fname'];
-    $lname=$row['lname'];
-    $email=$row['email'];
-    $contact=$row['contact'];
-    $appdate=$row['appdate'];
-    $apptime=$row['apptime'];
+    // FIX RIGA 48: Sanificazione dell'output contro le XSS
+    $fname = htmlspecialchars($row['fname'], ENT_QUOTES, 'UTF-8');
+    $lname = htmlspecialchars($row['lname'], ENT_QUOTES, 'UTF-8');
+    $email = htmlspecialchars($row['email'], ENT_QUOTES, 'UTF-8');
+    $contact = htmlspecialchars($row['contact'], ENT_QUOTES, 'UTF-8');
+    $appdate = htmlspecialchars($row['appdate'], ENT_QUOTES, 'UTF-8');
+    $apptime = htmlspecialchars($row['apptime'], ENT_QUOTES, 'UTF-8');
+    
     echo '<tr>
       <td>'.$fname.'</td>
       <td>'.$lname.'</td>

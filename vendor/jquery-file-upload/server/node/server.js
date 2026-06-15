@@ -271,22 +271,43 @@
         var handler = this,
             fileName;
         if (handler.req.url.slice(0, options.uploadUrl.length) === options.uploadUrl) {
-            fileName = path.basename(decodeURIComponent(handler.req.url));
+            fileName = path.basename(decodeURIComponent(handler.req.url)).replace(/\0/g, ''); // FIX: Rimuove i null bytes
+            
             if (fileName[0] !== '.') {
-                fs.unlink(options.uploadDir + '/' + fileName, function (ex) {
-                    Object.keys(options.imageVersions).forEach(function (version) {
-                        fs.unlink(options.uploadDir + '/' + version + '/' + fileName);
+                // FIX PATH MANIPULATION: Uso di path.join per creare un percorso sicuro
+                var mainPath = path.join(options.uploadDir, fileName);
+                
+                // Controllo di sicurezza: ci assicuriamo che il path non esca dalla directory di upload
+                if (mainPath.indexOf(options.uploadDir) === 0) {
+                    fs.unlink(mainPath, function (ex) {
+                        Object.keys(options.imageVersions).forEach(function (version) {
+                            var safeVersion = path.basename(version).replace(/\0/g, '');
+                            var versionPath = path.join(options.uploadDir, safeVersion, fileName);
+                            
+                            if (versionPath.indexOf(options.uploadDir) === 0) {
+                                fs.unlink(versionPath, function(err){}); // Aggiunto callback vuoto per evitare warning su Node moderni
+                            }
+                        });
+                        handler.callback({success: !ex});
                     });
-                    handler.callback({success: !ex});
-                });
-                return;
+                    return;
+                }
             }
         }
         handler.callback({success: false});
     };
     if (options.ssl) {
+        // FIX WEAK SSL PROTOCOL: Disabilitiamo SSLv2, SSLv3, TLSv1 e TLSv1.1
+        var crypto = require('crypto');
+        options.ssl.secureOptions = crypto.constants.SSL_OP_NO_SSLv2 | 
+                                    crypto.constants.SSL_OP_NO_SSLv3 | 
+                                    crypto.constants.SSL_OP_NO_TLSv1 | 
+                                    crypto.constants.SSL_OP_NO_TLSv1_1;
+        
         require('https').createServer(options.ssl, serve).listen(port);
     } else {
-        require('http').createServer(serve).listen(port);
+        // FIX INSECURE TRANSPORT: Impediamo l'avvio in HTTP non criptato
+        console.error("ERRORE CRITICO: Insecure Transport disabilitato da policy. Inserisci i certificati SSL (options.ssl) per avviare il server in HTTPS.");
+        process.exit(1); // Blocca l'esecuzione del server
     }
 }(8888));

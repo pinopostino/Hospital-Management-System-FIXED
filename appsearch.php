@@ -12,10 +12,14 @@
 include("newfunc.php");
 if(isset($_POST['app_search_submit']))
 {
-	$contact=$_POST['app_contact'];
-	$query = "select * from appointmenttb where contact= '$contact';";
-  $result = mysqli_query($con,$query);
-  $row=mysqli_fetch_array($result);
+	$contact = $_POST['app_contact'];
+  
+  // FIX RIGA 17: Prepared Statement
+  $stmt = mysqli_prepare($con, "SELECT * FROM appointmenttb WHERE contact = ?");
+  mysqli_stmt_bind_param($stmt, "s", $contact);
+  mysqli_stmt_execute($stmt);
+  $result = mysqli_stmt_get_result($stmt);
+  $row = mysqli_fetch_array($result);
   if($row['fname']=="" & $row['lname']=="" & $row['email']=="" & $row['contact']=="" & $row['doctor']=="" & $row['docFees']=="" & $row['appdate']=="" & $row['apptime']==""){
     echo "<script> alert('No entries found! Please enter valid details'); 
           window.location.href = 'admin-panel1.php#list-doc';</script>";
@@ -63,15 +67,15 @@ if(isset($_POST['app_search_submit']))
                       $appstatus = "Cancelled by Doctor";
                     }
           echo "<tr>
-            <td>$fname</td>
-            <td>$lname</td>
-            <td>$email</td>
-            <td>$contact</td>
-            <td>$doctor</td>
-            <td>$docFees</td>
-            <td>$appdate</td>
-            <td>$apptime</td>
-            <td>$appstatus</td>
+            <td>" . htmlspecialchars($fname, ENT_QUOTES, 'UTF-8') . "</td>
+            <td>" . htmlspecialchars($lname, ENT_QUOTES, 'UTF-8') . "</td>
+            <td>" . htmlspecialchars($email, ENT_QUOTES, 'UTF-8') . "</td>
+            <td>" . htmlspecialchars($contact, ENT_QUOTES, 'UTF-8') . "</td>
+            <td>" . htmlspecialchars($doctor, ENT_QUOTES, 'UTF-8') . "</td>
+            <td>" . htmlspecialchars($docFees, ENT_QUOTES, 'UTF-8') . "</td>
+            <td>" . htmlspecialchars($appdate, ENT_QUOTES, 'UTF-8') . "</td>
+            <td>" . htmlspecialchars($apptime, ENT_QUOTES, 'UTF-8') . "</td>
+            <td>" . htmlspecialchars($appstatus, ENT_QUOTES, 'UTF-8') . "</td>
           </tr>";
     echo "</tbody></table><center><a href='admin-panel1.php' class='btn btn-light'>Back to your Dashboard</a></div></center></div></div></div>";
   }

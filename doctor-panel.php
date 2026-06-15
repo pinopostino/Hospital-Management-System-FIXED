@@ -1,15 +1,21 @@
 <!DOCTYPE html>
 <?php 
 include('func1.php');
-$con=mysqli_connect("localhost","root","","myhmsdb");
+$con=hms_db_connect('ops');
+$con_clinical=hms_db_connect('clinical');
 $doctor = $_SESSION['dname'];
 if(isset($_GET['cancel']))
   {
-    $query=mysqli_query($con,"update appointmenttb set doctorStatus='0' where ID = '".$_GET['ID']."'");
-    if($query)
+    // FIX SQLi: Utilizzo dei Prepared Statements
+    $stmt = mysqli_prepare($con, "UPDATE appointmenttb SET doctorStatus='0' WHERE ID = ?");
+    mysqli_stmt_bind_param($stmt, "s", $_GET['ID']);
+    mysqli_stmt_execute($stmt);
+    
+    if(mysqli_stmt_affected_rows($stmt) > 0)
     {
       echo "<script>alert('Your appointment successfully cancelled');</script>";
     }
+    mysqli_stmt_close($stmt);
   }
 
   // if(isset($_GET['prescribe'])){
@@ -101,7 +107,7 @@ if(isset($_GET['cancel']))
   </style>
   <body style="padding-top:50px;">
    <div class="container-fluid" style="margin-top:50px;">
-    <h3 style = "margin-left: 40%; padding-bottom: 20px;font-family:'IBM Plex Sans', sans-serif;"> Welcome &nbsp<?php echo $_SESSION['dname'] ?>  </h3>
+    <h3 style = "margin-left: 40%; padding-bottom: 20px;font-family:'IBM Plex Sans', sans-serif;"> Welcome &nbsp<?php echo htmlspecialchars($_SESSION['dname'], ENT_QUOTES, 'UTF-8'); ?>  </h3>
     <div class="row">
   <div class="col-md-4" style="max-width:18%;margin-top: 3%;">
     <div class="list-group" id="list-tab" role="tablist">
@@ -179,72 +185,78 @@ if(isset($_GET['cancel']))
                 </thead>
                 <tbody>
                   <?php 
-                    $con=mysqli_connect("localhost","root","","myhmsdb");
-                    global $con;
-                    $dname = $_SESSION['dname'];
-                    $query = "select pid,ID,fname,lname,gender,email,contact,appdate,apptime,userStatus,doctorStatus from appointmenttb where doctor='$dname';";
-                    $result = mysqli_query($con,$query);
-                    while ($row = mysqli_fetch_array($result)){
+                      $con=hms_db_connect('ops');
+                      global $con;
+                      $dname = $_SESSION['dname'];
+                      
+                      // FIX SQLi
+                      $stmt = mysqli_prepare($con, "SELECT pid,ID,fname,lname,gender,email,contact,appdate,apptime,userStatus,doctorStatus FROM appointmenttb WHERE doctor=?");
+                      mysqli_stmt_bind_param($stmt, "s", $dname);
+                      mysqli_stmt_execute($stmt);
+                      $result = mysqli_stmt_get_result($stmt);
+
+                      while ($row = mysqli_fetch_array($result)){
+                        // Funzione anonima rapida per pulire l'output XSS
+                        $safe = function($data) { return htmlspecialchars($data ?? '', ENT_QUOTES, 'UTF-8'); };
+                        ?>
+                        <tr>
+                          <td><?php echo $safe($row['pid']);?></td>
+                          <td><?php echo $safe($row['ID']);?></td>
+                          <td><?php echo $safe($row['fname']);?></td>
+                          <td><?php echo $safe($row['lname']);?></td>
+                          <td><?php echo $safe($row['gender']);?></td>
+                          <td><?php echo $safe($row['email']);?></td>
+                          <td><?php echo $safe($row['contact']);?></td>
+                          <td><?php echo $safe($row['appdate']);?></td>
+                          <td><?php echo $safe($row['apptime']);?></td>
+                          <td>
+                      <?php if(($row['userStatus']==1) && ($row['doctorStatus']==1))  
+                      {
+                        echo "Active";
+                      }
+                      if(($row['userStatus']==0) && ($row['doctorStatus']==1))  
+                      {
+                        echo "Cancelled by Patient";
+                      }
+
+                      if(($row['userStatus']==1) && ($row['doctorStatus']==0))  
+                      {
+                        echo "Cancelled by You";
+                      }
+                          ?></td>
+
+                      <td>
+                          <?php if(($row['userStatus']==1) && ($row['doctorStatus']==1))  
+                          { ?>
+
+                          <a href="doctor-panel.php?ID=<?php echo urlencode($row['ID'])?>&cancel=update" 
+                                onClick="return confirm('Are you sure you want to cancel this appointment ?')"
+                                title="Cancel Appointment" tooltip-placement="top" tooltip="Remove"><button class="btn btn-danger">Cancel</button></a>
+                          <?php } else {
+
+                                  echo "Cancelled";
+                                  } ?>
+                          
+                          </td>
+
+                          <td>
+
+                          <?php if(($row['userStatus']==1) && ($row['doctorStatus']==1))  
+                          { ?>
+
+                          <a href="prescribe.php?pid=<?php echo urlencode($row['pid'])?>&ID=<?php echo urlencode($row['ID'])?>&fname=<?php echo urlencode($row['fname'])?>&lname=<?php echo urlencode($row['lname'])?>&appdate=<?php echo urlencode($row['appdate'])?>&apptime=<?php echo urlencode($row['apptime'])?>"
+                          tooltip-placement="top" tooltip="Remove" title="prescribe">
+                          <button class="btn btn-success">Prescibe</button></a>
+                          <?php } else {
+
+                              echo "-";
+                              } ?>
+                          
+                          </td>
+                        </tr>
+                      <?php } 
+                      mysqli_stmt_close($stmt);
                       ?>
-                      <tr>
-                      <td><?php echo $row['pid'];?></td>
-                        <td><?php echo $row['ID'];?></td>
-                        <td><?php echo $row['fname'];?></td>
-                        <td><?php echo $row['lname'];?></td>
-                        <td><?php echo $row['gender'];?></td>
-                        <td><?php echo $row['email'];?></td>
-                        <td><?php echo $row['contact'];?></td>
-                        <td><?php echo $row['appdate'];?></td>
-                        <td><?php echo $row['apptime'];?></td>
-                        <td>
-                    <?php if(($row['userStatus']==1) && ($row['doctorStatus']==1))  
-                    {
-                      echo "Active";
-                    }
-                    if(($row['userStatus']==0) && ($row['doctorStatus']==1))  
-                    {
-                      echo "Cancelled by Patient";
-                    }
-
-                    if(($row['userStatus']==1) && ($row['doctorStatus']==0))  
-                    {
-                      echo "Cancelled by You";
-                    }
-                        ?></td>
-
-                     <td>
-                        <?php if(($row['userStatus']==1) && ($row['doctorStatus']==1))  
-                        { ?>
-
-													
-	                        <a href="doctor-panel.php?ID=<?php echo $row['ID']?>&cancel=update" 
-                              onClick="return confirm('Are you sure you want to cancel this appointment ?')"
-                              title="Cancel Appointment" tooltip-placement="top" tooltip="Remove"><button class="btn btn-danger">Cancel</button></a>
-	                        <?php } else {
-
-                                echo "Cancelled";
-                                } ?>
-                        
-                        </td>
-
-                        <td>
-
-                        <?php if(($row['userStatus']==1) && ($row['doctorStatus']==1))  
-                        { ?>
-
-                        <a href="prescribe.php?pid=<?php echo $row['pid']?>&ID=<?php echo $row['ID']?>&fname=<?php echo $row['fname']?>&lname=<?php echo $row['lname']?>&appdate=<?php echo $row['appdate']?>&apptime=<?php echo $row['apptime']?>"
-                        tooltip-placement="top" tooltip="Remove" title="prescribe">
-                        <button class="btn btn-success">Prescibe</button></a>
-                        <?php } else {
-
-                            echo "-";
-                            } ?>
-                        
-                        </td>
-
-
-                      </tr></a>
-                    <?php } ?>
                 </tbody>
               </table>
         <br>
@@ -271,35 +283,38 @@ if(isset($_GET['cancel']))
                 </thead>
                 <tbody>
                   <?php 
+                      $con=$con_clinical;
+                      global $con;
 
-                    $con=mysqli_connect("localhost","root","","myhmsdb");
-                    global $con;
+                      // FIX SQLi
+                      $stmt = mysqli_prepare($con, "SELECT pid,fname,lname,ID,appdate,apptime,disease,allergy,prescription FROM prestb WHERE doctor=?");
+                      mysqli_stmt_bind_param($stmt, "s", $doctor);
+                      mysqli_stmt_execute($stmt);
+                      $result = mysqli_stmt_get_result($stmt);
 
-                    $query = "select pid,fname,lname,ID,appdate,apptime,disease,allergy,prescription from prestb where doctor='$doctor';";
-                    
-                    $result = mysqli_query($con,$query);
-                    if(!$result){
-                      echo mysqli_error($con);
-                    }
-                    
-
-                    while ($row = mysqli_fetch_array($result)){
-                  ?>
-                      <tr>
-                        <td><?php echo $row['pid'];?></td>
-                        <td><?php echo $row['fname'];?></td>
-                        <td><?php echo $row['lname'];?></td>
-                        <td><?php echo $row['ID'];?></td>
-                        
-                        <td><?php echo $row['appdate'];?></td>
-                        <td><?php echo $row['apptime'];?></td>
-                        <td><?php echo $row['disease'];?></td>
-                        <td><?php echo $row['allergy'];?></td>
-                        <td><?php echo $row['prescription'];?></td>
-                    
-                      </tr>
-                    <?php }
+                      if(!$result){
+                        echo mysqli_error($con);
+                      }
+                      
+                      while ($row = mysqli_fetch_array($result)){
+                        $safe = function($data) { return htmlspecialchars($data ?? '', ENT_QUOTES, 'UTF-8'); };
                     ?>
+                        <tr>
+                          <td><?php echo $safe($row['pid']);?></td>
+                          <td><?php echo $safe($row['fname']);?></td>
+                          <td><?php echo $safe($row['lname']);?></td>
+                          <td><?php echo $safe($row['ID']);?></td>
+                          
+                          <td><?php echo $safe($row['appdate']);?></td>
+                          <td><?php echo $safe($row['apptime']);?></td>
+                          <td><?php echo $safe($row['disease']);?></td>
+                          <td><?php echo $safe($row['allergy']);?></td>
+                          <td><?php echo $safe($row['prescription']);?></td>
+                      
+                        </tr>
+                      <?php }
+                      mysqli_stmt_close($stmt);
+                      ?>
                 </tbody>
               </table>
       </div>
@@ -324,30 +339,25 @@ if(isset($_GET['cancel']))
                 </thead>
                 <tbody>
                   <?php 
+                      $con=hms_db_connect('ops');
+                      global $con;
 
-                    $con=mysqli_connect("localhost","root","","myhmsdb");
-                    global $con;
-
-                    $query = "select * from appointmenttb;";
-                    $result = mysqli_query($con,$query);
-                    while ($row = mysqli_fetch_array($result)){
-              
-                      #$fname = $row['fname'];
-                      #$lname = $row['lname'];
-                      #$email = $row['email'];
-                      #$contact = $row['contact'];
-                  ?>
-                      <tr>
-                        <td><?php echo $row['fname'];?></td>
-                        <td><?php echo $row['lname'];?></td>
-                        <td><?php echo $row['email'];?></td>
-                        <td><?php echo $row['contact'];?></td>
-                        <td><?php echo $row['doctor'];?></td>
-                        <td><?php echo $row['docFees'];?></td>
-                        <td><?php echo $row['appdate'];?></td>
-                        <td><?php echo $row['apptime'];?></td>
-                      </tr>
-                    <?php } ?>
+                      $query = "SELECT * FROM appointmenttb;";
+                      $result = mysqli_query($con,$query);
+                      while ($row = mysqli_fetch_array($result)){
+                        $safe = function($data) { return htmlspecialchars($data ?? '', ENT_QUOTES, 'UTF-8'); };
+                    ?>
+                        <tr>
+                          <td><?php echo $safe($row['fname']);?></td>
+                          <td><?php echo $safe($row['lname']);?></td>
+                          <td><?php echo $safe($row['email']);?></td>
+                          <td><?php echo $safe($row['contact']);?></td>
+                          <td><?php echo $safe($row['doctor']);?></td>
+                          <td><?php echo $safe($row['docFees']);?></td>
+                          <td><?php echo $safe($row['appdate']);?></td>
+                          <td><?php echo $safe($row['apptime']);?></td>
+                        </tr>
+                      <?php } ?>
                 </tbody>
               </table>
         <br>
@@ -364,7 +374,7 @@ if(isset($_GET['cancel']))
                   <div class="col-md-4"><label>Doctor Name:</label></div>
                   <div class="col-md-8"><input type="text" class="form-control" name="doctor" required></div><br><br>
                   <div class="col-md-4"><label>Password:</label></div>
-                  <div class="col-md-8"><input type="password" class="form-control"  name="dpassword" required></div><br><br>
+                  <div class="col-md-8"><input type="password" class="form-control" name="dpassword" autocomplete="new-password" required></div><br><br>
                   <div class="col-md-4"><label>Email ID:</label></div>
                   <div class="col-md-8"><input type="email"  class="form-control" name="demail" required></div><br><br>
                   <div class="col-md-4"><label>Consultancy Fees:</label></div>

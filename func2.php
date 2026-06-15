@@ -1,18 +1,39 @@
 <?php
 session_start();
-$con=mysqli_connect("localhost","root","","myhmsdb");
+require_once __DIR__ . '/db_config.php';
+$con=hms_db_connect('ops');
+$con_auth=hms_db_connect('auth');
 if(isset($_POST['patsub1'])){
+  if(!isset($_POST['privacy_notice_ack'])) {
+    echo("<script>alert('Please read and accept the privacy notice before registering.');
+          window.location.href = 'index.php';</script>");
+    exit;
+  }
 	$fname=$_POST['fname'];
   $lname=$_POST['lname'];
   $gender=$_POST['gender'];
   $email=$_POST['email'];
   $contact=$_POST['contact'];
 	$password=$_POST['password'];
-  $cpassword=$_POST['cpassword'];
-  if($password==$cpassword){
-  	$query="insert into patreg(fname,lname,gender,email,contact,password,cpassword) values ('$fname','$lname','$gender','$email','$contact','$password','$cpassword');";
-    $result=mysqli_query($con,$query);
+  
+
+    // FIX RIGA 14: Prepared Statement per la registrazione paziente (7 parametri)
+    $hashed_password = password_hash($password, PASSWORD_DEFAULT);
+    $stmt = mysqli_prepare($con, "INSERT INTO patreg(fname,lname,gender,email,contact) VALUES (?, ?, ?, ?, ?)");
+    mysqli_stmt_bind_param($stmt, "sssss", $fname, $lname, $gender, $email, $contact);
+    $result = mysqli_stmt_execute($stmt);
+    $pid = mysqli_insert_id($con);
+    mysqli_stmt_close($stmt);
+
+    if($result) {
+        $stmt_auth = mysqli_prepare($con_auth, "INSERT INTO users_auth(id_utente,ruolo,email,password_hash) VALUES(?, 'patient', ?, ?)");
+        mysqli_stmt_bind_param($stmt_auth, "sss", $pid, $email, $hashed_password);
+        $result = mysqli_stmt_execute($stmt_auth);
+        mysqli_stmt_close($stmt_auth);
+    }
+
     if($result){
+        $_SESSION['pid'] = $pid;
         $_SESSION['username'] = $_POST['fname']." ".$_POST['lname'];
         $_SESSION['fname'] = $_POST['fname'];
         $_SESSION['lname'] = $_POST['lname'];
@@ -22,23 +43,22 @@ if(isset($_POST['patsub1'])){
         header("Location:admin-panel.php");
     } 
 
-    $query1 = "select * from patreg;";
-    $result1 = mysqli_query($con,$query1);
-    if($result1){
-      $_SESSION['pid'] = $row['pid'];
-    }
 
-  }
+
   else{
     header("Location:error1.php");
   }
 }
 if(isset($_POST['update_data']))
 {
-	$contact=$_POST['contact'];
-	$status=$_POST['status'];
-	$query="update appointmenttb set payment='$status' where contact='$contact';";
-	$result=mysqli_query($con,$query);
+  $contact=$_POST['contact'];
+  $status=$_POST['status'];
+  
+  // FIX RIGA 41: Prepared Statement per l'update del pagamento
+  $stmt = mysqli_prepare($con, "UPDATE appointmenttb SET payment=? WHERE contact=?");
+  mysqli_stmt_bind_param($stmt, "ss", $status, $contact);
+  $result = mysqli_stmt_execute($stmt);
+  mysqli_stmt_close($stmt);
 	if($result)
 		header("Location:updated.php");
 }
@@ -61,9 +81,13 @@ if(isset($_POST['update_data']))
 
 if(isset($_POST['doc_sub']))
 {
-	$name=$_POST['name'];
-	$query="insert into doctb(name)values('$name')";
-	$result=mysqli_query($con,$query);
+  $name=$_POST['name'];
+  
+  // FIX RIGA 66: Prepared Statement per l'aggiunta del dottore
+  $stmt = mysqli_prepare($con, "INSERT INTO doctb(username) VALUES (?)");
+  mysqli_stmt_bind_param($stmt, "s", $name);
+  $result = mysqli_stmt_execute($stmt);
+  mysqli_stmt_close($stmt);
 	if($result)
 		header("Location:adddoc.php");
 }

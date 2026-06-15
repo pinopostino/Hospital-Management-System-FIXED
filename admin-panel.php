@@ -2,7 +2,8 @@
 <?php 
 include('func.php');  
 include('newfunc.php');
-$con=mysqli_connect("localhost","root","","myhmsdb");
+$con=hms_db_connect('ops');
+$con_clinical=hms_db_connect('clinical');
 
 
   $pid = $_SESSION['pid'];
@@ -39,10 +40,19 @@ if(isset($_POST['app-submit']))
 	
   if(date("Y-m-d",$appdate1)>=$cur_date){
     if((date("Y-m-d",$appdate1)==$cur_date and date("H:i:s",$apptime1)>$cur_time) or date("Y-m-d",$appdate1)>$cur_date) {
-      $check_query = mysqli_query($con,"select apptime from appointmenttb where doctor='$doctor' and appdate='$appdate' and apptime='$apptime'");
+      // FIX RIGA 42: Prepared Statement per la SELECT
+      $stmt_check = mysqli_prepare($con, "SELECT apptime FROM appointmenttb WHERE doctor=? AND appdate=? AND apptime=?");
+      mysqli_stmt_bind_param($stmt_check, "sss", $doctor, $appdate, $apptime);
+      mysqli_stmt_execute($stmt_check);
+      $check_query = mysqli_stmt_get_result($stmt_check); // Otteniamo il risultato per il num_rows successivo
 
         if(mysqli_num_rows($check_query)==0){
-          $query=mysqli_query($con,"insert into appointmenttb(pid,fname,lname,gender,email,contact,doctor,docFees,appdate,apptime,userStatus,doctorStatus) values($pid,'$fname','$lname','$gender','$email','$contact','$doctor','$docFees','$appdate','$apptime','1','1')");
+          
+          // FIX RIGA 45: Prepared Statement per la INSERT (10 parametri)
+          $stmt_insert = mysqli_prepare($con, "INSERT INTO appointmenttb(pid,fname,lname,gender,email,contact,doctor,docFees,appdate,apptime,userStatus,doctorStatus) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '1', '1')");
+          mysqli_stmt_bind_param($stmt_insert, "ssssssssss", $pid, $fname, $lname, $gender, $email, $contact, $doctor, $docFees, $appdate, $apptime);
+          $query = mysqli_stmt_execute($stmt_insert); // Restituisce true/false per il tuo if($query)
+          mysqli_stmt_close($stmt_insert);
 
           if($query)
           {
@@ -68,7 +78,10 @@ if(isset($_POST['app-submit']))
 
 if(isset($_GET['cancel']))
   {
-    $query=mysqli_query($con,"update appointmenttb set userStatus='0' where ID = '".$_GET['ID']."'");
+    $stmt = mysqli_prepare($con, "UPDATE appointmenttb SET userStatus='0' WHERE ID = ?");
+    mysqli_stmt_bind_param($stmt, "s", $_GET['ID']);
+    $query = mysqli_stmt_execute($stmt);
+    mysqli_stmt_close($stmt);
     if($query)
     {
       echo "<script>alert('Your appointment successfully cancelled');</script>";
@@ -80,10 +93,13 @@ if(isset($_GET['cancel']))
 
 
 function generate_bill(){
-  $con=mysqli_connect("localhost","root","","myhmsdb");
+  $con=hms_db_connect('clinical');
   $pid = $_SESSION['pid'];
   $output='';
-  $query=mysqli_query($con,"select p.pid,p.ID,p.fname,p.lname,p.doctor,p.appdate,p.apptime,p.disease,p.allergy,p.prescription,a.docFees from prestb p inner join appointmenttb a on p.ID=a.ID and p.pid = '$pid' and p.ID = '".$_GET['ID']."'");
+  $stmt = mysqli_prepare($con, "SELECT p.pid,p.ID,p.fname,p.lname,p.doctor,p.appdate,p.apptime,p.disease,p.allergy,p.prescription,a.docFees FROM prestb p INNER JOIN db_hms_ops.appointmenttb a ON p.ID=a.ID AND p.pid = ? AND p.ID = ?");
+  mysqli_stmt_bind_param($stmt, "ss", $pid, $_GET['ID']);
+  mysqli_stmt_execute($stmt);
+  $query = mysqli_stmt_get_result($stmt); // Passiamo il blocco di risultati alla variabile $query
   while($row = mysqli_fetch_array($query)){
     $output .= '
     <label> Patient ID : </label>'.$row["pid"].'<br/><br/>
@@ -140,7 +156,7 @@ if(isset($_GET["generate_bill"])){
 }
 
 function get_specs(){
-  $con=mysqli_connect("localhost","root","","myhmsdb");
+  $con=hms_db_connect('ops');
   $query=mysqli_query($con,"select username,spec from doctb");
   $docarray = array();
     while($row =mysqli_fetch_assoc($query))
@@ -222,7 +238,7 @@ function get_specs(){
   <body style="padding-top:50px;">
   
    <div class="container-fluid" style="margin-top:50px;">
-    <h3 style = "margin-left: 40%;  padding-bottom: 20px; font-family: 'IBM Plex Sans', sans-serif;"> Welcome &nbsp<?php echo $username ?> 
+    <h3 style = "margin-left: 40%;  padding-bottom: 20px; font-family: 'IBM Plex Sans', sans-serif;"> Welcome &nbsp<?php echo htmlspecialchars($username, ENT_QUOTES, 'UTF-8'); ?> 
    </h3>
     <div class="row">
   <div class="col-md-4" style="max-width:25%; margin-top: 3%">
@@ -309,7 +325,7 @@ function get_specs(){
                   
                   <!-- <?php
 
-                        $con=mysqli_connect("localhost","root","","myhmsdb");
+                        $con=hms_db_connect('ops');
                         $query=mysqli_query($con,"select username,spec from doctb");
                         $docarray = array();
                           while($row =mysqli_fetch_assoc($query))
@@ -466,11 +482,13 @@ function get_specs(){
                 <tbody>
                   <?php 
 
-                    $con=mysqli_connect("localhost","root","","myhmsdb");
+                    $con=hms_db_connect('ops');
                     global $con;
 
-                    $query = "select ID,doctor,docFees,appdate,apptime,userStatus,doctorStatus from appointmenttb where fname ='$fname' and lname='$lname';";
-                    $result = mysqli_query($con,$query);
+                    $stmt = mysqli_prepare($con, "SELECT ID,doctor,docFees,appdate,apptime,userStatus,doctorStatus FROM appointmenttb WHERE fname = ? AND lname = ?");
+                    mysqli_stmt_bind_param($stmt, "ss", $fname, $lname);
+                    mysqli_stmt_execute($stmt);
+                    $result = mysqli_stmt_get_result($stmt);
                     while ($row = mysqli_fetch_array($result)){
               
                       #$fname = $row['fname'];
@@ -479,10 +497,10 @@ function get_specs(){
                       #$contact = $row['contact'];
                   ?>
                       <tr>
-                        <td><?php echo $row['doctor'];?></td>
-                        <td><?php echo $row['docFees'];?></td>
-                        <td><?php echo $row['appdate'];?></td>
-                        <td><?php echo $row['apptime'];?></td>
+                        <td><?php echo htmlspecialchars($row['doctor'], ENT_QUOTES, 'UTF-8');?></td>
+                        <td><?php echo htmlspecialchars($row['docFees'], ENT_QUOTES, 'UTF-8');?></td>
+                        <td><?php echo htmlspecialchars($row['appdate'], ENT_QUOTES, 'UTF-8');?></td>
+                        <td><?php echo htmlspecialchars($row['apptime'], ENT_QUOTES, 'UTF-8');?></td>
                         
                           <td>
                     <?php if(($row['userStatus']==1) && ($row['doctorStatus']==1))  
@@ -504,8 +522,7 @@ function get_specs(){
                         <?php if(($row['userStatus']==1) && ($row['doctorStatus']==1))  
                         { ?>
 
-													
-	                        <a href="admin-panel.php?ID=<?php echo $row['ID']?>&cancel=update" 
+                          <a href="admin-panel.php?ID=<?php echo htmlspecialchars($row['ID'], ENT_QUOTES, 'UTF-8'); ?>&cancel=update" 
                               onClick="return confirm('Are you sure you want to cancel this appointment ?')"
                               title="Cancel Appointment" tooltip-placement="top" tooltip="Remove"><button class="btn btn-danger">Cancel</button></a>
 	                        <?php } else {
@@ -542,12 +559,13 @@ function get_specs(){
                 <tbody>
                   <?php 
 
-                    $con=mysqli_connect("localhost","root","","myhmsdb");
+                    $con=$con_clinical;
                     global $con;
 
-                    $query = "select doctor,ID,appdate,apptime,disease,allergy,prescription from prestb where pid='$pid';";
-                    
-                    $result = mysqli_query($con,$query);
+                    $stmt = mysqli_prepare($con, "SELECT doctor,ID,appdate,apptime,disease,allergy,prescription FROM prestb WHERE pid=?");
+                    mysqli_stmt_bind_param($stmt, "s", $pid);
+                    mysqli_stmt_execute($stmt);
+                    $result = mysqli_stmt_get_result($stmt);
                     if(!$result){
                       echo mysqli_error($con);
                     }
@@ -556,13 +574,13 @@ function get_specs(){
                     while ($row = mysqli_fetch_array($result)){
                   ?>
                       <tr>
-                        <td><?php echo $row['doctor'];?></td>
-                        <td><?php echo $row['ID'];?></td>
-                        <td><?php echo $row['appdate'];?></td>
-                        <td><?php echo $row['apptime'];?></td>
-                        <td><?php echo $row['disease'];?></td>
-                        <td><?php echo $row['allergy'];?></td>
-                        <td><?php echo $row['prescription'];?></td>
+                        <td><?php echo htmlspecialchars($row['doctor'], ENT_QUOTES, 'UTF-8');?></td>
+                        <td><?php echo htmlspecialchars($row['ID'], ENT_QUOTES, 'UTF-8');?></td>
+                        <td><?php echo htmlspecialchars($row['appdate'], ENT_QUOTES, 'UTF-8');?></td>
+                        <td><?php echo htmlspecialchars($row['apptime'], ENT_QUOTES, 'UTF-8');?></td>
+                        <td><?php echo htmlspecialchars($row['disease'], ENT_QUOTES, 'UTF-8');?></td>
+                        <td><?php echo htmlspecialchars($row['allergy'], ENT_QUOTES, 'UTF-8');?></td>
+                        <td><?php echo htmlspecialchars($row['prescription'], ENT_QUOTES, 'UTF-8');?></td>
                         <td>
                           <form method="get">
                           <!-- <a href="admin-panel.php?ID=" 
@@ -570,8 +588,8 @@ function get_specs(){
                               title="Pay Bill" tooltip-placement="top" tooltip="Remove"><button class="btn btn-success">Pay</button>
                               </a></td> -->
 
-                              <a href="admin-panel.php?ID=<?php echo $row['ID']?>">
-                              <input type ="hidden" name="ID" value="<?php echo $row['ID']?>"/>
+                              <a href="admin-panel.php?ID=<?php echo htmlspecialchars($row['ID'], ENT_QUOTES, 'UTF-8'); ?>">
+                              <input type ="hidden" name="ID" value="<?php echo htmlspecialchars($row['ID'], ENT_QUOTES, 'UTF-8'); ?>"/>
                               <input type = "submit" onclick="alert('Bill Paid Successfully');" name ="generate_bill" class = "btn btn-success" value="Pay Bill"/>
                               </a>
                               </td>

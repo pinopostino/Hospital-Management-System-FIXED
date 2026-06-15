@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <?php
 include('func1.php');
+$con=hms_db_connect('clinical');
 $pid='';
 $ID='';
 $appdate='';
@@ -30,7 +31,12 @@ if(isset($_POST['prescribe']) && isset($_POST['pid']) && isset($_POST['ID']) && 
   $ID = $_POST['ID'];
   $prescription = $_POST['prescription'];
   
-  $query=mysqli_query($con,"insert into prestb(doctor,pid,ID,fname,lname,appdate,apptime,disease,allergy,prescription) values ('$doctor','$pid','$ID','$fname','$lname','$appdate','$apptime','$disease','$allergy','$prescription')");
+  // FIX RIGA 33: Prepared Statement per blindare l'inserimento della prescrizione
+  $stmt = mysqli_prepare($con, "INSERT INTO prestb(doctor,pid,ID,fname,lname,appdate,apptime,disease,allergy,prescription) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  mysqli_stmt_bind_param($stmt, "ssssssssss", $doctor, $pid, $ID, $fname, $lname, $appdate, $apptime, $disease, $allergy, $prescription);
+  $query = mysqli_stmt_execute($stmt);
+  mysqli_stmt_close($stmt);
+
     if($query)
     {
       echo "<script>alert('Prescribed successfully!');</script>";
@@ -111,9 +117,9 @@ if(isset($_POST['prescribe']) && isset($_POST['pid']) && isset($_POST['ID']) && 
   </style>
 
 <body style="padding-top:50px;">
-   <div class="container-fluid" style="margin-top:50px;">
-    <h3 style = "margin-left: 40%;  padding-bottom: 20px; font-family: 'IBM Plex Sans', sans-serif;"> Welcome &nbsp<?php echo $doctor ?>
-   </h3>
+  <div class="container-fluid" style="margin-top:50px;">
+    <h3 style = "margin-left: 40%;  padding-bottom: 20px; font-family: 'IBM Plex Sans', sans-serif;"> Welcome &nbsp<?php echo htmlspecialchars($doctor, ENT_QUOTES, 'UTF-8'); ?>
+  </h3>
 
    <div class="tab-pane" id="list-pres" role="tabpanel" aria-labelledby="list-pres-list">
         <form class="form-group" name="prescribeform" method="post" action="prescribe.php">
@@ -135,12 +141,12 @@ if(isset($_POST['prescribe']) && isset($_POST['pid']) && isset($_POST['ID']) && 
                   <!-- <input type="text" class="form-control"  name="prescription"  required> -->
                   <textarea id="prescription" cols="86" rows ="10" name="prescription" required></textarea>
                   </div><br><br><br>
-                  <input type="hidden" name="fname" value="<?php echo $fname ?>" />
-                  <input type="hidden" name="lname" value="<?php echo $lname ?>" />
-                  <input type="hidden" name="appdate" value="<?php echo $appdate ?>" />
-                  <input type="hidden" name="apptime" value="<?php echo $apptime ?>" />
-                  <input type="hidden" name="pid" value="<?php echo $pid ?>" />
-                  <input type="hidden" name="ID" value="<?php echo $ID ?>" />
+                  <input type="hidden" name="fname" value="<?php echo htmlspecialchars($fname, ENT_QUOTES, 'UTF-8'); ?>" />
+                  <input type="hidden" name="lname" value="<?php echo htmlspecialchars($lname, ENT_QUOTES, 'UTF-8'); ?>" />
+                  <input type="hidden" name="appdate" value="<?php echo htmlspecialchars($appdate, ENT_QUOTES, 'UTF-8'); ?>" />
+                  <input type="hidden" name="apptime" value="<?php echo htmlspecialchars($apptime, ENT_QUOTES, 'UTF-8'); ?>" />
+                  <input type="hidden" name="pid" value="<?php echo htmlspecialchars($pid, ENT_QUOTES, 'UTF-8'); ?>" />
+                  <input type="hidden" name="ID" value="<?php echo htmlspecialchars($ID, ENT_QUOTES, 'UTF-8'); ?>" />
                   <br><br><br><br>
           <input type="submit" name="prescribe" value="Prescribe" class="btn btn-primary" style="margin-left: 40pc;">
           

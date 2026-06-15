@@ -17,6 +17,69 @@
   </script>
 
 <style >
+  .privacy-card {
+    position: relative;
+    margin: 16px 0;
+    padding: 18px 18px 16px;
+    border-radius: 18px;
+    background: linear-gradient(135deg, rgba(255,255,255,.98), rgba(232,247,255,.95));
+    border: 1px solid rgba(0, 198, 255, .22);
+    box-shadow: 0 16px 38px rgba(0, 96, 160, .14);
+    color: #23304a;
+    font-size: 12px;
+    line-height: 1.45;
+    text-align: left;
+    overflow: hidden;
+}
+
+.privacy-card::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 5px;
+    background: linear-gradient(180deg, #3931af, #00c6ff);
+}
+
+.privacy-card__badge {
+    display: inline-block;
+    margin-bottom: 8px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #3931af, #00c6ff);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+}
+
+.privacy-card__title {
+    margin: 0 0 8px;
+    color: #20236f;
+    font-weight: 700;
+    font-size: 15px;
+}
+
+.privacy-card p {
+    margin: 0 0 8px;
+}
+
+.privacy-check {
+    display: flex;
+    gap: 9px;
+    align-items: flex-start;
+    margin: 10px 0 0;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: rgba(0, 198, 255, .08);
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.privacy-check input {
+    margin-top: 3px;
+    accent-color: #3931af;
+}
     body{
     background: -webkit-linear-gradient(left, #3931af, #00c6ff);
 }
@@ -79,9 +142,31 @@
                         <div class="form-group">
                             <input type="tel" name="txtPhone" class="form-control" placeholder="Your Phone Number *" value="" minlength="10" maxlength="10" required />
                         </div>
-                        <div class="form-group" >
-                            <input type="submit" name="btnSubmit" class="btnContact"   value="Send Message" />
-                        </div>
+                        <div class="privacy-card">
+                          <div class="privacy-card__badge">GDPR Art. 13</div>
+                          <h6 class="privacy-card__title">Privacy notice</h6>
+                          <p>
+                              We use your name, email, phone and message only to reply to your request.
+                              Controller: <strong>[Hospital/Clinic Name]</strong>. DPO: <strong>[DPO email]</strong>.
+                          </p>
+                          <p>
+                              Data may be accessed by authorised staff and IT providers. Avoid adding
+                              unnecessary health information. Data are kept only as long as needed or required by law.
+                          </p>
+                          <p>
+                              You may exercise GDPR rights and complain to the Data Protection Authority.
+                              No automated decision-making or profiling is performed.
+                          </p>
+                          <label class="privacy-check">
+                              <input type="checkbox" name="privacy_notice_ack" value="1" required>
+                              <span>I have read and understood the privacy notice.</span>
+                          </label>
+                      </div>
+                      
+                     
+                      <div class="form-group">
+                          <input type="submit" name="btnSubmit" class="btnContact" value="Send Message" />
+                      </div>
                     </div>
                     <div class="col-md-6">
                         <div class="form-group" >

@@ -405,7 +405,7 @@ class TCPDF_STATIC {
 	 * @public static
 	 */
 	public static function getRandomSeed($seed='') {
-		$rnd = uniqid(rand().microtime(true), true);
+		$rnd = bin2hex(random_bytes(32));
 		if (function_exists('posix_getpid')) {
 			$rnd .= posix_getpid();
 		}
@@ -478,51 +478,26 @@ class TCPDF_STATIC {
 	}
 
 	/**
-	 * Returns the input text encrypted using RC4 algorithm and the specified key.
-	 * RC4 is the standard encryption algorithm used in PDF format
-	 * @param $key (string) Encryption key.
-	 * @param $text (String) Input text to be encrypted.
-	 * @param $last_enc_key (String) Reference to last RC4 key encrypted.
-	 * @param $last_enc_key_c (String) Reference to last RC4 computed key.
-	 * @return String encrypted text
-	 * @since 2.0.000 (2008-01-02)
-	 * @author Klemen Vodopivec, Nicola Asuni
+	 * Legacy RC4 encryption is disabled for security reasons.
+	 *
+	 * RC4/ARCFOUR is considered weak and must not be used for new encrypted PDFs.
+	 * Use AES-256 encryption mode instead.
+	 *
+	 * @param $key string Encryption key.
+	 * @param $text string Input text to be encrypted.
+	 * @param $last_enc_key string Reference to last encryption key.
+	 * @param $last_enc_key_c string Reference to last computed key.
+	 * @return string
+	 * @throws RuntimeException
 	 * @public static
 	 */
 	public static function _RC4($key, $text, &$last_enc_key, &$last_enc_key_c) {
-		if (function_exists('mcrypt_encrypt') AND ($out = @mcrypt_encrypt(MCRYPT_ARCFOUR, $key, $text, MCRYPT_MODE_STREAM, ''))) {
-			// try to use mcrypt function if exist
-			return $out;
-		}
-		if ($last_enc_key != $key) {
-			$k = str_repeat($key, ((256 / strlen($key)) + 1));
-			$rc4 = range(0, 255);
-			$j = 0;
-			for ($i = 0; $i < 256; ++$i) {
-				$t = $rc4[$i];
-				$j = ($j + $t + ord($k[$i])) % 256;
-				$rc4[$i] = $rc4[$j];
-				$rc4[$j] = $t;
-			}
-			$last_enc_key = $key;
-			$last_enc_key_c = $rc4;
-		} else {
-			$rc4 = $last_enc_key_c;
-		}
-		$len = strlen($text);
-		$a = 0;
-		$b = 0;
-		$out = '';
-		for ($i = 0; $i < $len; ++$i) {
-			$a = ($a + 1) % 256;
-			$t = $rc4[$a];
-			$b = ($b + $t) % 256;
-			$rc4[$a] = $rc4[$b];
-			$rc4[$b] = $t;
-			$k = $rc4[($rc4[$a] + $rc4[$b]) % 256];
-			$out .= chr(ord($text[$i]) ^ $k);
-		}
-		return $out;
+		$last_enc_key = null;
+		$last_enc_key_c = null;
+
+		throw new RuntimeException(
+			'Weak RC4 encryption is disabled. Use AES-256 encryption mode instead.'
+		);
 	}
 
 	/**
@@ -1886,100 +1861,169 @@ class TCPDF_STATIC {
 		return @file_exists($filename);
 	}
 
-	/**
-	 * Reads entire file into a string.
-	 * The file can be also an URL.
-	 * @param $file (string) Name of the file or URL to read.
-	 * @return The function returns the read data or FALSE on failure. 
-	 * @author Nicola Asuni
-	 * @since 6.0.025
+		/**
+	 * Reads an entire local file or remote HTTP/HTTPS resource safely.
+	 *
+	 * This method validates and normalizes local paths before reading them,
+	 * blocks path traversal, blocks unsafe stream wrappers, and only allows
+	 * HTTP/HTTPS remote URLs.
+	 *
+	 * @param $file string Name of the file or URL to read.
+	 * @return string|false
 	 * @public static
 	 */
 	public static function fileGetContents($file) {
-		$alt = array($file);
-		//
-		if ((strlen($file) > 1)
-		    && ($file[0] === '/')
-		    && ($file[1] !== '/')
-		    && !empty($_SERVER['DOCUMENT_ROOT'])
-		    && ($_SERVER['DOCUMENT_ROOT'] !== '/')
-		) {
-		    $findroot = strpos($file, $_SERVER['DOCUMENT_ROOT']);
-		    if (($findroot === false) || ($findroot > 1)) {
-			$alt[] = htmlspecialchars_decode(urldecode($_SERVER['DOCUMENT_ROOT'].$file));
-		    }
+		if (!is_string($file) || $file === '') {
+			return false;
 		}
-		//
-		$protocol = 'http';
-		if (!empty($_SERVER['HTTPS']) && (strtolower($_SERVER['HTTPS']) != 'off')) {
-		    $protocol .= 's';
-		}
-		//
-		$url = $file;
-		if (preg_match('%^//%', $url) && !empty($_SERVER['HTTP_HOST'])) {
-			$url = $protocol.':'.str_replace(' ', '%20', $url);
-		}
-		$url = htmlspecialchars_decode($url);
-		$alt[] = $url;
-		//
-		if (preg_match('%^(https?)://%', $url)
-		    && empty($_SERVER['HTTP_HOST'])
-		    && empty($_SERVER['DOCUMENT_ROOT'])
-		) {
-			$urldata = parse_url($url);
-			if (empty($urldata['query'])) {
-				$host = $protocol.'://'.$_SERVER['HTTP_HOST'];
-				if (strpos($url, $host) === 0) {
-				    // convert URL to full server path
-				    $tmp = str_replace($host, $_SERVER['DOCUMENT_ROOT'], $url);
-				    $alt[] = htmlspecialchars_decode(urldecode($tmp));
-				}
+
+		$file = trim($file);
+		$file = str_replace("\0", '', $file);
+		$file = htmlspecialchars_decode($file, ENT_QUOTES);
+
+		// Normalize protocol-relative URLs.
+		if (preg_match('%^//%', $file)) {
+			$protocol = 'http';
+			if (!empty($_SERVER['HTTPS']) && strtolower($_SERVER['HTTPS']) !== 'off') {
+				$protocol = 'https';
 			}
+			$file = $protocol.':'.$file;
 		}
-		//
-		if (isset($_SERVER['SCRIPT_URI'])
-		    && !preg_match('%^(https?|ftp)://%', $file)
-		    && !preg_match('%^//%', $file)
-		) {
-		    $urldata = @parse_url($_SERVER['SCRIPT_URI']);
-		    $alt[] = $urldata['scheme'].'://'.$urldata['host'].(($file[0] == '/') ? '' : '/').$file;
-		}
-		//
-		$alt = array_unique($alt);
-		foreach ($alt as $path) {
-			if (!self::file_exists($path)) {
-				continue;
-			}
-			$ret = @file_get_contents($path);
-			if ( $ret != false ) {
-			    return $ret;
-			}
-			// try to use CURL for URLs
-			if (!ini_get('allow_url_fopen')
-				&& function_exists('curl_init')
-				&& preg_match('%^(https?|ftp)://%', $path)
+
+		// Remote resources: allow only HTTP/HTTPS.
+		if (preg_match('%^[a-z][a-z0-9+\-.]*://%i', $file)) {
+			$urlData = @parse_url($file);
+
+			if (
+				empty($urlData['scheme']) ||
+				empty($urlData['host']) ||
+				!in_array(strtolower($urlData['scheme']), array('http', 'https'), true)
 			) {
-				// try to get remote file data using cURL
+				return false;
+			}
+
+			$url = str_replace(' ', '%20', $file);
+			$url = self::encodeUrlQuery($url);
+
+			if (function_exists('curl_init')) {
 				$crs = curl_init();
-				curl_setopt($crs, CURLOPT_URL, $path);
+
+				curl_setopt($crs, CURLOPT_URL, $url);
 				curl_setopt($crs, CURLOPT_BINARYTRANSFER, true);
 				curl_setopt($crs, CURLOPT_FAILONERROR, true);
 				curl_setopt($crs, CURLOPT_RETURNTRANSFER, true);
-				if ((ini_get('open_basedir') == '') && (!ini_get('safe_mode'))) {
-				    curl_setopt($crs, CURLOPT_FOLLOWLOCATION, true);
-				}
 				curl_setopt($crs, CURLOPT_CONNECTTIMEOUT, 5);
 				curl_setopt($crs, CURLOPT_TIMEOUT, 30);
-				curl_setopt($crs, CURLOPT_SSL_VERIFYPEER, false);
-				curl_setopt($crs, CURLOPT_SSL_VERIFYHOST, false);
+				curl_setopt($crs, CURLOPT_SSL_VERIFYPEER, true);
+				curl_setopt($crs, CURLOPT_SSL_VERIFYHOST, 2);
+				curl_setopt($crs, CURLOPT_FOLLOWLOCATION, false);
 				curl_setopt($crs, CURLOPT_USERAGENT, 'tc-lib-file');
+
+				if (defined('CURLOPT_PROTOCOLS')) {
+					curl_setopt($crs, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
+				}
+
+				if (defined('CURLOPT_REDIR_PROTOCOLS')) {
+					curl_setopt($crs, CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
+				}
+
 				$ret = curl_exec($crs);
 				curl_close($crs);
+
 				if ($ret !== false) {
 					return $ret;
 				}
 			}
+
+			if (ini_get('allow_url_fopen')) {
+				$context = stream_context_create(array(
+					'http' => array(
+						'timeout' => 30,
+						'follow_location' => 0,
+						'user_agent' => 'tc-lib-file'
+					),
+					'ssl' => array(
+						'verify_peer' => true,
+						'verify_peer_name' => true
+					)
+				));
+
+				$ret = @file_get_contents($url, false, $context);
+
+				if ($ret !== false) {
+					return $ret;
+				}
+			}
+
+			return false;
 		}
+
+		// Block any non HTTP/HTTPS stream wrapper.
+		if (strpos($file, '://') !== false) {
+			return false;
+		}
+
+		// Decode URL-encoded local paths after wrapper check.
+		$localPath = rawurldecode($file);
+		$localPath = str_replace("\0", '', $localPath);
+
+		// Block obvious traversal attempts before canonicalization.
+		if (preg_match('%(^|[\\\\/])\.\.([\\\\/]|$)%', $localPath)) {
+			return false;
+		}
+
+		$allowedBases = array();
+
+		if (defined('K_PATH_MAIN')) {
+			$allowedBases[] = K_PATH_MAIN;
+		}
+
+		if (defined('K_PATH_CACHE')) {
+			$allowedBases[] = K_PATH_CACHE;
+		}
+
+		if (!empty($_SERVER['DOCUMENT_ROOT']) && $_SERVER['DOCUMENT_ROOT'] !== '/') {
+			$allowedBases[] = $_SERVER['DOCUMENT_ROOT'];
+		}
+
+		$allowedBases[] = dirname(__FILE__);
+
+		$candidates = array();
+
+		if (strlen($localPath) > 0 && ($localPath[0] === '/' || preg_match('/^[A-Za-z]:[\\\\\\/]/', $localPath))) {
+			$candidates[] = $localPath;
+		} else {
+			foreach ($allowedBases as $base) {
+				$candidates[] = rtrim($base, '/\\').DIRECTORY_SEPARATOR.$localPath;
+			}
+		}
+
+		foreach ($candidates as $candidate) {
+			$realPath = realpath($candidate);
+
+			if ($realPath === false || !is_file($realPath) || !is_readable($realPath)) {
+				continue;
+			}
+
+			foreach ($allowedBases as $base) {
+				$realBase = realpath($base);
+
+				if ($realBase === false) {
+					continue;
+				}
+
+				$realBase = rtrim($realBase, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR;
+
+				if (strpos($realPath.DIRECTORY_SEPARATOR, $realBase) === 0) {
+					$ret = @file_get_contents($realPath);
+
+					if ($ret !== false) {
+						return $ret;
+					}
+				}
+			}
+		}
+
 		return false;
 	}
 

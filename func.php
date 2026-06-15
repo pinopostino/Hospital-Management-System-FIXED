@@ -1,14 +1,33 @@
 <?php
 session_start();
-$con=mysqli_connect("localhost","root","","myhmsdb");
+require_once __DIR__ . '/db_config.php';
+$con=hms_db_connect('ops');
+$con_auth=hms_db_connect('auth');
 if(isset($_POST['patsub'])){
 	$email=$_POST['email'];
-	$password=$_POST['password2'];
-	$query="select * from patreg where email='$email' and password='$password';";
-	$result=mysqli_query($con,$query);
-	if(mysqli_num_rows($result)==1)
+  $password=$_POST['password2'];
+  
+  // FIX RIGA 8: Prepared Statement per il login
+  $stmt = mysqli_prepare($con_auth, "SELECT * FROM users_auth WHERE email=? AND ruolo='patient';");
+  mysqli_stmt_bind_param($stmt, "s", $email);
+  mysqli_stmt_execute($stmt);
+  $result = mysqli_stmt_get_result($stmt);
+
+	$auth_row = mysqli_fetch_array($result, MYSQLI_ASSOC);
+	if($auth_row && hms_password_matches($password, $auth_row['password_hash']))
 	{
-		while($row=mysqli_fetch_array($result,MYSQLI_ASSOC)){
+      $stmt_patient = mysqli_prepare($con, "SELECT * FROM patreg WHERE email=?;");
+      mysqli_stmt_bind_param($stmt_patient, "s", $email);
+      mysqli_stmt_execute($stmt_patient);
+      $patient_result = mysqli_stmt_get_result($stmt_patient);
+      $row = mysqli_fetch_array($patient_result, MYSQLI_ASSOC);
+
+      if(!$row) {
+        echo("<script>alert('Invalid Username or Password. Try Again!');
+              window.location.href = 'index1.php';</script>");
+        exit;
+      }
+
       $_SESSION['pid'] = $row['pid'];
       $_SESSION['username'] = $row['fname']." ".$row['lname'];
       $_SESSION['fname'] = $row['fname'];
@@ -16,7 +35,7 @@ if(isset($_POST['patsub'])){
       $_SESSION['gender'] = $row['gender'];
       $_SESSION['contact'] = $row['contact'];
       $_SESSION['email'] = $row['email'];
-    }
+    
 		header("Location:admin-panel.php");
 	}
   else {
@@ -29,9 +48,14 @@ if(isset($_POST['patsub'])){
 if(isset($_POST['update_data']))
 {
 	$contact=$_POST['contact'];
-	$status=$_POST['status'];
-	$query="update appointmenttb set payment='$status' where contact='$contact';";
-	$result=mysqli_query($con,$query);
+  $status=$_POST['status'];
+  
+  // FIX RIGA 34: Prepared Statement per l'update
+  $stmt = mysqli_prepare($con, "UPDATE appointmenttb SET payment=? WHERE contact=?");
+  mysqli_stmt_bind_param($stmt, "ss", $status, $contact);
+  $result = mysqli_stmt_execute($stmt);
+  mysqli_stmt_close($stmt);
+
 	if($result)
 		header("Location:updated.php");
 }
@@ -58,8 +82,20 @@ if(isset($_POST['doc_sub']))
   $dpassword=$_POST['dpassword'];
   $demail=$_POST['demail'];
   $docFees=$_POST['docFees'];
-	$query="insert into doctb(username,password,email,docFees)values('$doctor','$dpassword','$demail','$docFees')";
-	$result=mysqli_query($con,$query);
+  
+  // FIX RIGA 62: Prepared Statement per la insert
+  $hashed_password = password_hash($dpassword, PASSWORD_DEFAULT);
+  $stmt = mysqli_prepare($con, "INSERT INTO doctb(username,email,docFees) VALUES(?, ?, ?)");
+  mysqli_stmt_bind_param($stmt, "sss", $doctor, $demail, $docFees);
+  $result = mysqli_stmt_execute($stmt);
+  mysqli_stmt_close($stmt);
+
+  if($result) {
+    $stmt_auth = mysqli_prepare($con_auth, "INSERT INTO users_auth(id_utente,ruolo,email,password_hash) VALUES(?, 'doctor', ?, ?)");
+    mysqli_stmt_bind_param($stmt_auth, "sss", $doctor, $demail, $hashed_password);
+    $result = mysqli_stmt_execute($stmt_auth);
+    mysqli_stmt_close($stmt_auth);
+  }
 	if($result)
 		header("Location:adddoc.php");
 }

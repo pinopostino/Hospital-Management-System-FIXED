@@ -1,6 +1,10 @@
 <!DOCTYPE html>
 <?php 
-$con=mysqli_connect("localhost","root","","myhmsdb");
+require_once __DIR__ . '/db_config.php';
+$con=hms_db_connect('ops');
+$con_auth=hms_db_connect('auth');
+$con_clinical=hms_db_connect('clinical');
+$con_public=hms_db_connect('auth');
 
 include('newfunc.php');
 
@@ -8,11 +12,21 @@ if(isset($_POST['docsub']))
 {
   $doctor=$_POST['doctor'];
   $dpassword=$_POST['dpassword'];
+  $hashed_password = password_hash($dpassword, PASSWORD_DEFAULT);
   $demail=$_POST['demail'];
   $spec=$_POST['special'];
   $docFees=$_POST['docFees'];
-  $query="insert into doctb(username,password,email,spec,docFees)values('$doctor','$dpassword','$demail','$spec','$docFees')";
-  $result=mysqli_query($con,$query);
+  // Fix implementato, con il prepare statement
+  $stmt = mysqli_prepare($con, "INSERT INTO doctb(username,email,spec,docFees) VALUES (?, ?, ?, ?)");
+  mysqli_stmt_bind_param($stmt, "ssss", $doctor, $demail, $spec, $docFees);
+  $result = mysqli_stmt_execute($stmt);
+  mysqli_stmt_close($stmt);
+  if($result) {
+    $stmt_auth = mysqli_prepare($con_auth, "INSERT INTO users_auth(id_utente,ruolo,email,password_hash) VALUES(?, 'doctor', ?, ?)");
+    mysqli_stmt_bind_param($stmt_auth, "sss", $doctor, $demail, $hashed_password);
+    $result = mysqli_stmt_execute($stmt_auth);
+    mysqli_stmt_close($stmt_auth);
+  }
   if($result)
     {
       echo "<script>alert('Doctor added successfully!');</script>";
@@ -23,8 +37,21 @@ if(isset($_POST['docsub']))
 if(isset($_POST['docsub1']))
 {
   $demail=$_POST['demail'];
-  $query="delete from doctb where email='$demail';";
-  $result=mysqli_query($con,$query);
+  //Vecchio codice
+  //$query="delete from doctb where email='$demail';";
+  //$result=mysqli_query($con,$query);
+
+  //Fix implementato
+  $stmt = mysqli_prepare($con, "DELETE FROM doctb WHERE email=?");
+  mysqli_stmt_bind_param($stmt, "s", $demail);
+  $result = mysqli_stmt_execute($stmt);
+  mysqli_stmt_close($stmt);
+  if($result) {
+    $stmt_auth = mysqli_prepare($con_auth, "DELETE FROM users_auth WHERE email=? AND ruolo='doctor'");
+    mysqli_stmt_bind_param($stmt_auth, "s", $demail);
+    mysqli_stmt_execute($stmt_auth);
+    mysqli_stmt_close($stmt_auth);
+  }
   if($result)
     {
       echo "<script>alert('Doctor removed successfully!');</script>";
@@ -266,13 +293,12 @@ if(isset($_POST['docsub1']))
                     <th scope="col">Doctor Name</th>
                     <th scope="col">Specialization</th>
                     <th scope="col">Email</th>
-                    <th scope="col">Password</th>
                     <th scope="col">Fees</th>
                   </tr>
                 </thead>
                 <tbody>
                   <?php 
-                    $con=mysqli_connect("localhost","root","","myhmsdb");
+                    $con=hms_db_connect('ops');
                     global $con;
                     $query = "select * from doctb";
                     $result = mysqli_query($con,$query);
@@ -280,15 +306,13 @@ if(isset($_POST['docsub1']))
                       $username = $row['username'];
                       $spec = $row['spec'];
                       $email = $row['email'];
-                      $password = $row['password'];
                       $docFees = $row['docFees'];
                       
                       echo "<tr>
-                        <td>$username</td>
-                        <td>$spec</td>
-                        <td>$email</td>
-                        <td>$password</td>
-                        <td>$docFees</td>
+                        <td>" . htmlspecialchars($username, ENT_QUOTES, 'UTF-8') . "</td>
+                        <td>" . htmlspecialchars($spec, ENT_QUOTES, 'UTF-8') . "</td>
+                        <td>" . htmlspecialchars($email, ENT_QUOTES, 'UTF-8') . "</td>
+                        <td>" . htmlspecialchars($docFees, ENT_QUOTES, 'UTF-8') . "</td>
                       </tr>";
                     }
 
@@ -318,12 +342,11 @@ if(isset($_POST['docsub1']))
                     <th scope="col">Gender</th>
                     <th scope="col">Email</th>
                     <th scope="col">Contact</th>
-                    <th scope="col">Password</th>
                   </tr>
                 </thead>
                 <tbody>
                   <?php 
-                    $con=mysqli_connect("localhost","root","","myhmsdb");
+                    $con=hms_db_connect('ops');
                     global $con;
                     $query = "select * from patreg";
                     $result = mysqli_query($con,$query);
@@ -334,16 +357,14 @@ if(isset($_POST['docsub1']))
                       $gender = $row['gender'];
                       $email = $row['email'];
                       $contact = $row['contact'];
-                      $password = $row['password'];
                       
                       echo "<tr>
-                        <td>$pid</td>
-                        <td>$fname</td>
-                        <td>$lname</td>
-                        <td>$gender</td>
-                        <td>$email</td>
-                        <td>$contact</td>
-                        <td>$password</td>
+                        <td>" . htmlspecialchars($pid, ENT_QUOTES, 'UTF-8') . "</td>
+                        <td>" . htmlspecialchars($fname, ENT_QUOTES, 'UTF-8') . "</td>
+                        <td>" . htmlspecialchars($lname, ENT_QUOTES, 'UTF-8') . "</td>
+                        <td>" . htmlspecialchars($gender, ENT_QUOTES, 'UTF-8') . "</td>
+                        <td>" . htmlspecialchars($email, ENT_QUOTES, 'UTF-8') . "</td>
+                        <td>" . htmlspecialchars($contact, ENT_QUOTES, 'UTF-8') . "</td>
                       </tr>";
                     }
 
@@ -379,7 +400,7 @@ if(isset($_POST['docsub1']))
                 </thead>
                 <tbody>
                   <?php 
-                    $con=mysqli_connect("localhost","root","","myhmsdb");
+                    $con=$con_clinical;
                     global $con;
                     $query = "select * from prestb";
                     $result = mysqli_query($con,$query);
@@ -397,16 +418,16 @@ if(isset($_POST['docsub1']))
 
                       
                       echo "<tr>
-                        <td>$doctor</td>
-                        <td>$pid</td>
-                        <td>$ID</td>
-                        <td>$fname</td>
-                        <td>$lname</td>
-                        <td>$appdate</td>
-                        <td>$apptime</td>
-                        <td>$disease</td>
-                        <td>$allergy</td>
-                        <td>$pres</td>
+                        <td>" . htmlspecialchars($doctor, ENT_QUOTES, 'UTF-8') . "</td>
+                        <td>" . htmlspecialchars($pid, ENT_QUOTES, 'UTF-8') . "</td>
+                        <td>" . htmlspecialchars($ID, ENT_QUOTES, 'UTF-8') . "</td>
+                        <td>" . htmlspecialchars($fname, ENT_QUOTES, 'UTF-8') . "</td>
+                        <td>" . htmlspecialchars($lname, ENT_QUOTES, 'UTF-8') . "</td>
+                        <td>" . htmlspecialchars($appdate, ENT_QUOTES, 'UTF-8') . "</td>
+                        <td>" . htmlspecialchars($apptime, ENT_QUOTES, 'UTF-8') . "</td>
+                        <td>" . htmlspecialchars($disease, ENT_QUOTES, 'UTF-8') . "</td>
+                        <td>" . htmlspecialchars($allergy, ENT_QUOTES, 'UTF-8') . "</td>
+                        <td>" . htmlspecialchars($pres, ENT_QUOTES, 'UTF-8') . "</td>
                       </tr>";
                     }
 
@@ -451,25 +472,26 @@ if(isset($_POST['docsub1']))
                 <tbody>
                   <?php 
 
-                    $con=mysqli_connect("localhost","root","","myhmsdb");
+                    $con=hms_db_connect('ops');
                     global $con;
 
                     $query = "select * from appointmenttb;";
                     $result = mysqli_query($con,$query);
                     while ($row = mysqli_fetch_array($result)){
                   ?>
+                      
                       <tr>
-                        <td><?php echo $row['ID'];?></td>
-                        <td><?php echo $row['pid'];?></td>
-                        <td><?php echo $row['fname'];?></td>
-                        <td><?php echo $row['lname'];?></td>
-                        <td><?php echo $row['gender'];?></td>
-                        <td><?php echo $row['email'];?></td>
-                        <td><?php echo $row['contact'];?></td>
-                        <td><?php echo $row['doctor'];?></td>
-                        <td><?php echo $row['docFees'];?></td>
-                        <td><?php echo $row['appdate'];?></td>
-                        <td><?php echo $row['apptime'];?></td>
+                        <td><?php echo htmlspecialchars($row['ID'], ENT_QUOTES, 'UTF-8');?></td>
+                        <td><?php echo htmlspecialchars($row['pid'], ENT_QUOTES, 'UTF-8');?></td>
+                        <td><?php echo htmlspecialchars($row['fname'], ENT_QUOTES, 'UTF-8');?></td>
+                        <td><?php echo htmlspecialchars($row['lname'], ENT_QUOTES, 'UTF-8');?></td>
+                        <td><?php echo htmlspecialchars($row['gender'], ENT_QUOTES, 'UTF-8');?></td>
+                        <td><?php echo htmlspecialchars($row['email'], ENT_QUOTES, 'UTF-8');?></td>
+                        <td><?php echo htmlspecialchars($row['contact'], ENT_QUOTES, 'UTF-8');?></td>
+                        <td><?php echo htmlspecialchars($row['doctor'], ENT_QUOTES, 'UTF-8');?></td>
+                        <td><?php echo htmlspecialchars($row['docFees'], ENT_QUOTES, 'UTF-8');?></td>
+                        <td><?php echo htmlspecialchars($row['appdate'], ENT_QUOTES, 'UTF-8');?></td>
+                        <td><?php echo htmlspecialchars($row['apptime'], ENT_QUOTES, 'UTF-8');?></td>
                         <td>
                     <?php if(($row['userStatus']==1) && ($row['doctorStatus']==1))  
                     {
@@ -511,11 +533,11 @@ if(isset($_POST['docsub1']))
                     </div><br><br>
                   <div class="col-md-4"><label>Email ID:</label></div>
                   <div class="col-md-8"><input type="email"  class="form-control" name="demail" required></div><br><br>
+                  
                   <div class="col-md-4"><label>Password:</label></div>
-                  <div class="col-md-8"><input type="password" class="form-control"  onkeyup='check();' name="dpassword" id="dpassword"  required></div><br><br>
+                  <div class="col-md-8"><input type="password" class="form-control"  onkeyup='check();' name="dpassword" id="dpassword" autocomplete="new-password" required></div><br><br>
                   <div class="col-md-4"><label>Confirm Password:</label></div>
-                  <div class="col-md-8"  id='cpass'><input type="password" class="form-control" onkeyup='check();' name="cdpassword" id="cdpassword" required>&nbsp &nbsp<span id='message'></span> </div><br><br>
-                   
+                  <div class="col-md-8"  id='cpass'><input type="password" class="form-control" onkeyup='check();' name="cdpassword" id="cdpassword" autocomplete="new-password" required>&nbsp &nbsp<span id='message'></span> </div><br><br>
                   
                   <div class="col-md-4"><label>Consultancy Fees:</label></div>
                   <div class="col-md-8"><input type="text" class="form-control"  name="docFees" required></div><br><br>
@@ -561,7 +583,7 @@ if(isset($_POST['docsub1']))
                 <tbody>
                   <?php 
 
-                    $con=mysqli_connect("localhost","root","","myhmsdb");
+                    $con=$con_public;
                     global $con;
 
                     $query = "select * from contact;";
@@ -574,10 +596,10 @@ if(isset($_POST['docsub1']))
                       #$contact = $row['contact'];
                   ?>
                       <tr>
-                        <td><?php echo $row['name'];?></td>
-                        <td><?php echo $row['email'];?></td>
-                        <td><?php echo $row['contact'];?></td>
-                        <td><?php echo $row['message'];?></td>
+                        <td><?php echo htmlspecialchars($row['name'], ENT_QUOTES, 'UTF-8');?></td>
+                        <td><?php echo htmlspecialchars($row['email'], ENT_QUOTES, 'UTF-8');?></td>
+                        <td><?php echo htmlspecialchars($row['contact'], ENT_QUOTES, 'UTF-8');?></td>
+                        <td><?php echo htmlspecialchars($row['message'], ENT_QUOTES, 'UTF-8');?></td>
                       </tr>
                     <?php } ?>
                 </tbody>

@@ -44,7 +44,71 @@ function checklen()
 }
 
 </script>
+<style>
+.privacy-card {
+    position: relative;
+    margin: 18px 0 16px;
+    padding: 18px 18px 16px;
+    border-radius: 18px;
+    background: linear-gradient(135deg, rgba(255,255,255,.96), rgba(238,244,255,.94));
+    border: 1px solid rgba(52, 42, 193, .18);
+    box-shadow: 0 14px 35px rgba(52, 42, 193, .13);
+    color: #26304d;
+    font-size: 12px;
+    line-height: 1.45;
+    text-align: left;
+    overflow: hidden;
+}
 
+.privacy-card::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 5px;
+    background: linear-gradient(180deg, #3931af, #00c6ff);
+}
+
+.privacy-card__badge {
+    display: inline-block;
+    margin-bottom: 8px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #342ac1;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+}
+
+.privacy-card__title {
+    margin: 0 0 8px;
+    color: #1f2773;
+    font-weight: 700;
+    font-size: 15px;
+}
+
+.privacy-card p {
+    margin: 0 0 8px;
+}
+
+.privacy-check {
+    display: flex;
+    gap: 9px;
+    align-items: flex-start;
+    margin: 10px 0 0;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: rgba(52, 42, 193, .07);
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.privacy-check input {
+    margin-top: 3px;
+    accent-color: #342ac1;
+}
+</style>
 </head>
 
 <!------ Include the above in your HEAD tag ---------->
@@ -109,7 +173,7 @@ function checklen()
                                             <input type="email" class="form-control" placeholder="Your Email *" name="email"  />
                                         </div>
                                         <div class="form-group">
-                                            <input type="password" class="form-control" placeholder="Password *" id="password" name="password" onkeyup='check();' required/>
+                                            <input type="password" class="form-control" placeholder="Password *" id="password" name="password" onkeyup='check();' autocomplete="new-password" required/>
                                         </div>
                                         
                                         <div class="form-group">
@@ -136,7 +200,33 @@ function checklen()
                                             <input type="tel" minlength="10" maxlength="10" name="contact" class="form-control" placeholder="Your Phone *"  />
                                         </div>
                                         <div class="form-group">
-                                            <input type="password" class="form-control"  id="cpassword" placeholder="Confirm Password *" name="cpassword"  onkeyup='check();' required/><span id='message'></span>
+                                            <input type="password" class="form-control"  id="cpassword" placeholder="Confirm Password *" name="cpassword"  onkeyup='check();' autocomplete="new-password" required/><span id='message'></span>
+                                        </div>
+                                        <div class="privacy-card">
+                                            <div class="privacy-card__badge">GDPR Art. 13</div>
+                                            <h6 class="privacy-card__title">Privacy notice</h6>
+                                            <p>
+                                                We process your registration data to create your account, manage access,
+                                                appointments and healthcare services. Controller: <strong>[Hospital/Clinic Name]</strong>.
+                                                DPO: <strong>[DPO email]</strong>.
+                                            </p>
+                                            <p>
+                                                Legal bases: service provision, legal obligations and healthcare purposes
+                                                under Art. 9(2)(h) GDPR. Your data may be accessed by authorised staff,
+                                                doctors, IT providers and public authorities when required.
+                                            </p>
+                                            <p>
+                                                Data are kept only as required for healthcare, administrative and legal purposes.
+                                                You may exercise GDPR rights and lodge a complaint with the Data Protection Authority.
+                                                No automated decision-making or profiling is performed.
+                                            </p>
+                                            <label class="privacy-check">
+                                                <input type="checkbox" name="privacy_notice_ack" value="1" required>
+                                                <span>I have read and understood the privacy notice.</span>
+                                            </label>
+                                        </div>
+
+                                        
                                         </div>
                                         <input type="submit" class="btnRegister" name="patsub1" onclick="return checklen();" value="Register"/>
                                     </div>
@@ -157,7 +247,7 @@ function checklen()
                                     </div>
                                     <div class="col-md-6">
                                         <div class="form-group">
-                                            <input type="password" class="form-control" placeholder="Password *" name="password3" required/>
+                                            <input type="password" class="form-control" placeholder="Password *" name="password3" autocomplete="off" required/>
                                         </div>
                                         
                                         <input type="submit" class="btnRegister" name="docsub1" value="Login"/>
@@ -181,7 +271,7 @@ function checklen()
                                     </div>
                                     <div class="col-md-6">
                                         <div class="form-group">
-                                            <input type="password" class="form-control" placeholder="Password *" name="password2" required/>
+                                            <input type="password" class="form-control" placeholder="Password *" name="password2" autocomplete="off" required/>
                                         </div>
                                         
                                         <input type="submit" class="btnRegister" name="adsub" value="Login"/>
